@@ -550,9 +550,11 @@ class OrganizerGUI:
 
     def update_progress(self, current, total):
         """Thread-safe UI progress update without redrawing thrash."""
-        percent = (current / total) * 100
-        self.progress_var.set(percent)
-        self.status_label.config(text=f"Progress: {current}/{total} files ({int(percent)}%)", foreground=self.accent_color)
+        def gui_update():
+            percent = (current / total) * 100
+            self.progress_var.set(percent)
+            self.status_label.config(text=f"Progress: {current}/{total} files ({int(percent)}%)", foreground=self.accent_color)
+        self.root.after(0, gui_update)
 
     def start_organization(self):
         source = self.source_entry.get().strip()
@@ -601,22 +603,24 @@ class OrganizerGUI:
         thread.start()
 
     def on_task_finished(self, success, transaction_log):
-        """Callback executed on GUI thread when worker completes."""
-        self.btn_run.config(state="normal", bg=self.accent_color, cursor="hand2")
-        
-        if success:
-            self.status_label.config(text="Transaction Complete", foreground=self.accent_color)
-            if transaction_log:
-                self.last_transaction_log = transaction_log
-                is_dry_run = self.dry_run_var.get()
-                if not is_dry_run:
-                    self.btn_undo.config(state="normal", bg="#ef4444", fg="#ffffff", cursor="hand2")
-                    self.log("\n💡 Last operation can be completely undone by clicking the 'Revert Last Operation' button.")
-                else:
-                    self.log("\n💡 Simulation dry run successfully ended. No files were modified.")
-        else:
-            self.status_label.config(text="Transaction Failed", foreground="#ef4444")
-            self.progress_var.set(0)
+        """Callback executed thread-safely on GUI thread when worker completes."""
+        def gui_finalize():
+            self.btn_run.config(state="normal", bg=self.accent_color, cursor="hand2")
+            
+            if success:
+                self.status_label.config(text="Transaction Complete", foreground=self.accent_color)
+                if transaction_log:
+                    self.last_transaction_log = transaction_log
+                    is_dry_run = self.dry_run_var.get()
+                    if not is_dry_run:
+                        self.btn_undo.config(state="normal", bg="#ef4444", fg="#ffffff", cursor="hand2")
+                        self.log("\n💡 Last operation can be completely undone by clicking the 'Revert Last Operation' button.")
+                    else:
+                        self.log("\n💡 Simulation dry run successfully ended. No files were modified.")
+            else:
+                self.status_label.config(text="Transaction Failed", foreground="#ef4444")
+                self.progress_var.set(0)
+        self.root.after(0, gui_finalize)
 
     def trigger_undo(self):
         """Safely rolls back the last operation transaction."""
@@ -671,16 +675,19 @@ class OrganizerGUI:
                     err_count += 1
                 
                 undone_count_total = undone_count + err_count
-                self.progress_var.set((undone_count_total / total) * 100)
-                self.root.update_idletasks()
-
-            self.log(f"\n--- Undo Operation Complete ---")
-            self.log(f"Reverted files: {undone_count}")
-            self.log(f"Failed to revert: {err_count}")
-            self.last_transaction_log = []
+                percent = (undone_count_total / total) * 100
+                self.root.after(0, lambda p=percent: self.progress_var.set(p))
             
-            self.btn_run.config(state="normal", bg=self.accent_color, cursor="hand2")
-            self.status_label.config(text="Revert Completed", foreground=self.accent_color)
+            def finalize_undo():
+                self.log(f"\n--- Undo Operation Complete ---")
+                self.log(f"Reverted files: {undone_count}")
+                self.log(f"Failed to revert: {err_count}")
+                self.last_transaction_log = []
+                
+                self.btn_run.config(state="normal", bg=self.accent_color, cursor="hand2")
+                self.status_label.config(text="Revert Completed", foreground=self.accent_color)
+            
+            self.root.after(0, finalize_undo)
 
         threading.Thread(target=undo_worker).start()
 
