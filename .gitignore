@@ -1,0 +1,26 @@
+# Python compilation caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local environment & settings
+.env
+.venv
+env/
+venv/
+ENV/
+.organizer_config.json
+
+# PyInstaller / Compilation outputs (Do not track compiled binaries in git)
+build/
+dist/
+*.spec
+installer_output/
+
+# Sandboxed testing directories
+test_source/
+test_dest/
+
+# OS-specific
+.DS_Store
+Thumbs.db
